@@ -24,7 +24,7 @@ function solicitud(){app.innerHTML=`<div class="card" style="max-width:380px;mar
 
 async function boot(){
  const {data:{session}}=await sb.auth.getSession();if(!session)return login();
- UID=session.user.id;SUPER=(session.user.email||"").toLowerCase()===ADMIN_EMAIL.toLowerCase();
+ UID=session.user.id;if(session.user.user_metadata?.cambiar_clave){$("#salir").hidden=false;return cambiarClave()}SUPER=(session.user.email||"").toLowerCase()===ADMIN_EMAIL.toLowerCase();
  $("#salir").hidden=false;$("#quien").textContent=session.user.email;
  if(SUPER){ENTS=await ok(sb.from("entidades").select("*").order("id"));E=ENTS.find(x=>x.id===(E&&E.id))||ENTS[0];
   $("#rolBadge").innerHTML='<span class="tag">★ ADMINISTRADOR</span>';
@@ -146,5 +146,9 @@ async function vComps(){const c=await ok(sb.from("comprobantes").select("*,entid
  V.querySelectorAll("[data-v]").forEach(b=>b.onclick=async()=>{const w=window.open("","_blank"),{data,error}=await sb.storage.from("comprobantes").createSignedUrl(c.find(x=>x.id==b.dataset.v).archivo,300);if(error||!data){w&&w.close();return aviso("No se pudo abrir el archivo")}w.location=data.signedUrl});
  V.querySelectorAll("[data-e]").forEach(b=>b.onclick=async()=>{await ok(sb.rpc("emitir_recibo",{p_comp:+b.dataset.e}));aviso("Recibo emitido");vComps()});
  V.querySelectorAll("[data-x]").forEach(b=>b.onclick=async()=>{await ok(sb.from("comprobantes").update({estado:"rechazado"}).eq("id",b.dataset.x));vComps()})}
+
+function cambiarClave(){app.innerHTML=`<div class="card" style="max-width:360px;margin:40px auto"><h2 style="margin-top:0">Elegí tu nueva clave</h2><label>Nueva clave (mínimo 8 caracteres)</label><input id="n1" type="password" autocomplete="new-password"><label style="margin-top:8px">Repetila</label><input id="n2" type="password" autocomplete="new-password"><p><button id="nc">Guardar</button></p></div>`;
+ $("#nc").onclick=async()=>{const a=$("#n1").value;if(a.length<8||a!=$("#n2").value)return aviso("Mínimo 8 caracteres y que coincidan");
+  const {error}=await sb.auth.updateUser({password:a,data:{cambiar_clave:false}});if(error)return aviso("Error: "+error.message);await sb.auth.refreshSession();aviso("Clave actualizada");boot()}}
 
 boot();
