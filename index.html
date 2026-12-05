@@ -53,7 +53,8 @@ const SUPABASE_URL = "https://bvbybnaljievqhlulibi.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ2YnlibmFsamlldnFobHVsaWJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3NDI4MzgsImV4cCI6MjExMTMxODgzOH0.9Fk4ssDMzK60TGlwmrK_Pnoup6X5OhQ_hFzD9RGsFh0";
 const ADMIN_EMAIL = "nolberto37@hotmail.com";   // debe coincidir con migracion.sql
 
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const RECOVERY = /type=recovery/.test(location.hash);const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  sb.auth.onAuthStateChange(ev => { if (ev === "PASSWORD_RECOVERY") nuevaClave(); });
 const $ = s => document.querySelector(s), app = $("#app");
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $$ = n => "$ " + Number(n).toLocaleString("es-AR", {minimumFractionDigits: 2});
@@ -66,6 +67,7 @@ async function ok(q) { const r = await q; if (r.error) { aviso("Error: " + r.err
 $("#salir").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 
 async function boot() {
+  if (RECOVERY) return nuevaClave();
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return login();
   SUPER = (session.user.email || "").toLowerCase() === ADMIN_EMAIL.toLowerCase();
@@ -100,7 +102,8 @@ function login() {
     ${falta ? '<p class="bad">Falta pegar la clave anon de Supabase en el archivo (SUPABASE_ANON_KEY).</p>' : ""}
     <div style="text-align:left"><label>Correo</label><input id="em" type="email" autocomplete="username">
     <label style="margin-top:8px">Contraseña</label><input id="pw" type="password" autocomplete="current-password"></div>
-    <p><button id="go" style="width:100%">Ingresar</button></p></div>`;
+    <p><button id="go" style="width:100%">Ingresar</button></p>
+    <p style="margin:0"><a href="#" id="olv" class="mut" style="font-size:13px">¿Olvidaste tu contraseña?</a></p></div>`;
   const entrar = async () => {
     if (falta) return aviso("Primero pegá la clave anon en el archivo");
     const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
@@ -108,7 +111,36 @@ function login() {
     boot();
   };
   $("#go").onclick = entrar;
+  $("#olv").onclick = async e => {
+  e.preventDefault();
+  const email = $("#em").value.trim();
+  if (!email) return aviso("Escribí tu correo arriba y volvé a tocar el enlace");
+  if (email.toLowerCase() === ADMIN_EMAIL.toLowerCase())
+    return aviso("Este usuario no puede recuperar la clave desde acá");
+  const { error } = await sb.auth.resetPasswordForEmail(email, {
+    redirectTo: location.origin + location.pathname
+  });
+  if (error) return aviso("Error: " + error.message);
+  aviso("Si el correo existe, te enviamos un enlace para cambiar la clave");
+};
   $("#pw").onkeydown = e => { if (e.key === "Enter") entrar(); };
+}
+  function nuevaClave() {
+  app.innerHTML = `<div class="card" style="max-width:360px;margin:40px auto">
+    <h2 style="margin:0 0 8px">Nueva contraseña</h2>
+    <label>Nueva contraseña</label><input id="n1" type="password" autocomplete="new-password">
+    <label style="margin-top:8px">Repetila</label><input id="n2" type="password" autocomplete="new-password">
+    <p><button id="gn" style="width:100%">Guardar</button></p></div>`;
+  $("#gn").onclick = async () => {
+    const a = $("#n1").value;
+    if (a.length < 8) return aviso("Mínimo 8 caracteres");
+    if (a !== $("#n2").value) return aviso("Las contraseñas no coinciden");
+    const { error } = await sb.auth.updateUser({ password: a });
+    if (error) return aviso("Error: " + error.message);
+    aviso("Contraseña cambiada. Ingresá con la nueva.");
+    await sb.auth.signOut();
+    setTimeout(() => { location.hash = ""; location.reload(); }, 1500);
+  };
 }
 
 async function portal() {
