@@ -13,9 +13,26 @@ const clave=()=>{const a="abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ2345678
 const FA="accept='.xlsx,.xls,.csv,.pdf,image/*'";
 let UID=null;
 
-function login(){app.innerHTML=`<div class="card" style="max-width:360px;margin:40px auto;text-align:center"><div class="login-logo"><b>SOETRA</b><span>Cuota Sindical</span></div><h2>Ingresar</h2><label>Email</label><input id="em" type="email" placeholder="tu@correo.com"><label>Contraseña</label><input id="pw" type="password" placeholder="Contraseña"><button id="go" style="width:100%;margin-top:10px">Ingresar</button><p><a href="#" id="olv" style="font-size:13px">¿Olvidaste tu contraseña?</a></p><p><a href="#" id="sol">Solicitar acceso</a></p></div>`;const entrar=async()=>{const {error}=await sb.auth.signInWithPassword({email:$("#em").value.trim(),password:$("#pw").value});if(error)return aviso("Error: "+error.message);location.reload()};$("#go").onclick=entrar;$("#pw").onkeydown=e=>{if(e.key=="Enter")entrar()};$("#sol").onclick=solicitud;$("#olv").onclick=async e=>{e.preventDefault();const em=$("#em").value.trim();if(!em)return aviso("Escribí tu email primero");const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});if(error)return aviso("Error: "+error.message);aviso("Si el correo existe, te enviamos un enlace para cambiar tu contraseña.")}}
-function nuevaClave(){app.innerHTML=`<div class="card" style="max-width:360px;margin:40px auto;text-align:center"><h2>Nueva contraseña</h2><label>Nueva contraseña</label><input id="npw" type="password" placeholder="Nueva contraseña"><button id="gn" style="width:100%;margin-top:10px">Guardar nueva contraseña</button></div>`;$("#gn").onclick=async()=>{const {error}=await sb.auth.updateUser({password:$("#npw").value});if(error)return aviso("Error: "+error.message);aviso("Contraseña cambiada. Ingresá con tu nueva clave.");login()}}
-if(location.hash.includes("type=recovery")){nuevaClave()}
+function login(){app.innerHTML=`<div class="card" style="max-width:360px;margin:40px auto;text-align:center"><div class="login-logo"><b>SOETRA</b><small>FATREFU</small></div><h2 style="margin:0">SOETRA FATREFU</h2><p class="mut">Cuotas sindicales</p><div style="text-align:left"><label>Correo</label><input id="em" type="email" autocomplete="username"><label style="margin-top:8px">Contraseña</label><input id="pw" type="password" autocomplete="current-password"></div><p><button id="go" style="width:100%">Ingresar</button></p><p style="margin:0 0 10px"><a href="#" id="olv" class="mut" style="font-size:13px">¿Olvidaste tu contraseña?</a></p><button class="sec" id="sol" style="width:100%">Solicitar acceso (RRHH / Contador)</button></div>`;
+ const entrar=async()=>{const {error}=await sb.auth.signInWithPassword({email:$("#em").value.trim(),password:$("#pw").value});if(error)return aviso("No se pudo ingresar: "+error.message);boot()};
+ $("#go").onclick=entrar;$("#pw").onkeydown=e=>{if(e.key=="Enter")entrar()};$("#sol").onclick=solicitud;
+ $("#olv").onclick=async e=>{e.preventDefault();const email=$("#em").value.trim();
+  if(!email)return aviso("Escribí tu correo arriba y volvé a tocar el enlace");
+  if(email.toLowerCase()===ADMIN_EMAIL.toLowerCase())return aviso("Este usuario no puede recuperar la clave desde acá");
+  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+  if(error)return aviso("Error: "+error.message);
+  aviso("Si el correo existe, te enviamos un enlace para cambiar la clave")}}
+
+function nuevaClave(){app.innerHTML=`<div class="card" style="max-width:360px;margin:40px auto"><h2 style="margin:0 0 8px">Nueva contraseña</h2><label>Nueva contraseña (mínimo 8 caracteres)</label><input id="n1" type="password" autocomplete="new-password"><label style="margin-top:8px">Repetila</label><input id="n2" type="password" autocomplete="new-password"><p><button id="gn" style="width:100%">Guardar</button></p></div>`;
+ $("#gn").onclick=async()=>{const a=$("#n1").value;
+  if(a.length<8)return aviso("Mínimo 8 caracteres");
+  if(a!==$("#n2").value)return aviso("Las contraseñas no coinciden");
+  const {error}=await sb.auth.updateUser({password:a,data:{cambiar_clave:false}});
+  if(error)return aviso("Error: "+error.message);
+  aviso("Contraseña cambiada. Ingresá con la nueva.");
+  await sb.auth.signOut();
+  setTimeout(()=>{location.hash="";location.reload()},1500)}}
+
 function solicitud(){app.innerHTML=`<div class="card" style="max-width:380px;margin:30px auto"><h2 style="margin-top:0">Solicitar acceso</h2><label>Nombre y apellido</label><input id="sn"><label style="margin-top:8px">Correo</label><input id="se" type="email"><label style="margin-top:8px">Función</label><select id="sf"><option>RRHH</option><option>CONTADOR</option></select><label style="margin-top:8px">WhatsApp (con código de área, sin 0 ni 15)</label><input id="st" inputmode="tel" placeholder="3512345678"><p><button id="ss" style="width:100%">Enviar solicitud</button></p><button class="sec" id="sv" style="width:100%">Volver</button></div>`;
  $("#sv").onclick=login;$("#ss").onclick=async()=>{const x={nombre:$("#sn").value.trim(),email:$("#se").value.trim().toLowerCase(),funcion:$("#sf").value,telefono:solo($("#st").value)};
   if(!x.nombre||!/^\S+@\S+\.\S+$/.test(x.email)||x.telefono.length<8)return aviso("Completá nombre, correo válido y WhatsApp");
@@ -23,8 +40,11 @@ function solicitud(){app.innerHTML=`<div class="card" style="max-width:380px;mar
   app.innerHTML='<div class="card" style="max-width:380px;margin:40px auto">Solicitud enviada. El administrador te enviará tu clave por correo o WhatsApp.<p><button id="sv">Volver</button></p></div>';$("#sv").onclick=login}}
 
 async function boot(){
+ if(RECOVERY)return nuevaClave();
  const {data:{session}}=await sb.auth.getSession();if(!session)return login();
- UID=session.user.id;if(session.user.user_metadata?.cambiar_clave){$("#salir").hidden=false;return cambiarClave()}SUPER=(session.user.email||"").toLowerCase()===ADMIN_EMAIL.toLowerCase();
+ UID=session.user.id;
+ if(session.user.user_metadata?.cambiar_clave){$("#salir").hidden=false;return cambiarClave()}
+ SUPER=(session.user.email||"").toLowerCase()===ADMIN_EMAIL.toLowerCase();
  $("#salir").hidden=false;$("#quien").textContent=session.user.email;
  if(SUPER){ENTS=await ok(sb.from("entidades").select("*").order("id"));E=ENTS.find(x=>x.id===(E&&E.id))||ENTS[0];
   $("#rolBadge").innerHTML='<span class="tag">★ ADMINISTRADOR</span>';
@@ -32,9 +52,11 @@ async function boot(){
  const {data:p,error}=await sb.from("perfiles").select("*").eq("id",UID).maybeSingle();
  if(error)return aviso("Error: "+error.message);
  if(!p){app.innerHTML='<div class="card">Tu usuario todavía no tiene acceso asignado. Pedíselo al administrador.</div>';return}
-P=p;const rol=(p.rol||"").trim().toLowerCase();$("#rolBadge").innerHTML=`<span class="tag">${esc(p.rol)}</span>`;
-if(rol=="rrhh"||rol=="contador"){
-if(!p.entidad_id){app.innerHTML=`<div class="card">Tu usuario tiene un rol sin entidad ("${esc(p.rol)}"). Pedile al administrador que te asigne una entidad.</div>`;return;} E=await ok(sb.from("entidades").select("*").eq("id",p.entidad_id).single());$("#tit").textContent=E.nombre;
+ P=p;const rol=(p.rol||"").trim().toLowerCase();
+ $("#rolBadge").innerHTML=`<span class="tag">${esc(rol)}</span>`;
+ if(rol=="rrhh"||rol=="contador"){ENTS=await ok(sb.from("entidades").select("*").order("id"));$("#tit").textContent="Declaración de cuotas";tab="emp";return empresaUI()}
+ if(!p.entidad_id){app.innerHTML=`<div class="card">Tu usuario tiene el rol "${esc(p.rol||"vacío")}" pero no tiene entidad asignada. Avisale al administrador.</div>`;return}
+ E=await ok(sb.from("entidades").select("*").eq("id",p.entidad_id).single());$("#tit").textContent=E.nombre;
  rol=="afiliado"?portal():staff()}
 
 function navegar(t,fn){if(!t.some(x=>x[0]==tab))tab=t[0][0];app.innerHTML=`<nav>${t.map(([k,n])=>`<button class="${tab==k?"on":"sec"}" data-t="${k}">${n}</button>`).join("")}</nav><div id="vista"></div>`;app.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;fn()})}
@@ -146,9 +168,9 @@ async function vComps(){const c=await ok(sb.from("comprobantes").select("*,entid
  V.querySelectorAll("[data-v]").forEach(b=>b.onclick=async()=>{const w=window.open("","_blank"),{data,error}=await sb.storage.from("comprobantes").createSignedUrl(c.find(x=>x.id==b.dataset.v).archivo,300);if(error||!data){w&&w.close();return aviso("No se pudo abrir el archivo")}w.location=data.signedUrl});
  V.querySelectorAll("[data-e]").forEach(b=>b.onclick=async()=>{await ok(sb.rpc("emitir_recibo",{p_comp:+b.dataset.e}));aviso("Recibo emitido");vComps()});
  V.querySelectorAll("[data-x]").forEach(b=>b.onclick=async()=>{await ok(sb.from("comprobantes").update({estado:"rechazado"}).eq("id",b.dataset.x));vComps()})}
-}
+
 function cambiarClave(){app.innerHTML=`<div class="card" style="max-width:360px;margin:40px auto"><h2 style="margin-top:0">Elegí tu nueva clave</h2><label>Nueva clave (mínimo 8 caracteres)</label><input id="n1" type="password" autocomplete="new-password"><label style="margin-top:8px">Repetila</label><input id="n2" type="password" autocomplete="new-password"><p><button id="nc">Guardar</button></p></div>`;
  $("#nc").onclick=async()=>{const a=$("#n1").value;if(a.length<8||a!=$("#n2").value)return aviso("Mínimo 8 caracteres y que coincidan");
   const {error}=await sb.auth.updateUser({password:a,data:{cambiar_clave:false}});if(error)return aviso("Error: "+error.message);await sb.auth.refreshSession();aviso("Clave actualizada");boot()}}
-}
+
 boot();
