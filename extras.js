@@ -32,10 +32,10 @@ async function boot(){
  const {data:p,error}=await sb.from("perfiles").select("*").eq("id",UID).maybeSingle();
  if(error)return aviso("Error: "+error.message);
  if(!p){app.innerHTML='<div class="card">Tu usuario todavía no tiene acceso asignado. Pedíselo al administrador.</div>';return}
- P=p;$("#rolBadge").innerHTML=`<span class="tag">${esc(p.rol)}</span>`;
- if(p.rol=="rrhh"||p.rol=="contador"){ENTS=await ok(sb.from("entidades").select("*").order("id"));$("#tit").textContent="Declaración de cuotas";tab="emp";return empresaUI()}
- E=await ok(sb.from("entidades").select("*").eq("id",p.entidad_id).single());$("#tit").textContent=E.nombre;
- p.rol=="afiliado"?portal():staff()}
+P=p;const rol=(p.rol||"").trim().toLowerCase();$("#rolBadge").innerHTML=`<span class="tag">${esc(p.rol)}</span>`;
+if(rol=="rrhh"||rol=="contador"){
+if(!p.entidad_id){app.innerHTML=`<div class="card">Tu usuario tiene un rol sin entidad ("${esc(p.rol)}"). Pedile al administrador que te asigne una entidad.</div>`;return;} E=await ok(sb.from("entidades").select("*").eq("id",p.entidad_id).single());$("#tit").textContent=E.nombre;
+ rol=="afiliado"?portal():staff()}
 
 function navegar(t,fn){if(!t.some(x=>x[0]==tab))tab=t[0][0];app.innerHTML=`<nav>${t.map(([k,n])=>`<button class="${tab==k?"on":"sec"}" data-t="${k}">${n}</button>`).join("")}</nav><div id="vista"></div>`;app.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;fn()})}
 function staff(){$("#tit").textContent=SUPER?"Panel Administrador":E.nombre;
