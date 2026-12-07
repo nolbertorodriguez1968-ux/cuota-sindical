@@ -1,14 +1,33 @@
 const cargar=s=>new Promise((r,j)=>{const e=document.createElement("script");e.src=s;e.onload=r;e.onerror=j;document.head.append(e)});
-const CUILRE=/\b(?:20|23|24|25|26|27|30|33|34)[-\s]?\d{8}[-\s]?\d\b/g;
+const cargarVarias=async us=>{let e;for(const u of us){try{return await cargar(u)}catch(x){e=x}}throw e};
+const CUILRE=/\b(?:20|23|24|25|26|27|30|33|34)[.\s-]?\d{8}[.\s-]?\d\b/g;
 const cuilOk=c=>{if(c.length!=11)return false;const w=[5,4,3,2,7,6,5,4,3,2];let s=0;for(let i=0;i<10;i++)s+=w[i]*+c[i];let d=11-s%11;if(d==11)d=0;return d==+c[10]};
 async function leer(f){
- const n=f.name.toLowerCase();
+ const n=(f.name||"").toLowerCase(),tipo=(f.type||"").toLowerCase();
+ const esImg=tipo.startsWith("image/")||/\.(jpe?g|png|webp|bmp|gif|tiff?)$/.test(n);
  if(/\.(xlsx|xls|csv)$/.test(n)){await cargar("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.read(await f.arrayBuffer());return wb.SheetNames.flatMap(s=>XLSX.utils.sheet_to_json(wb.Sheets[s],{header:1,defval:""}).map(r=>r.join(" ")))}
- if(n.endsWith(".pdf")){await cargar("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js");pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,L=[];
-  for(let i=1;i<=d.numPages;i++){const t=await(await d.getPage(i)).getTextContent(),m={};t.items.forEach(x=>{(m[Math.round(x.transform[5]/3)]??=[]).push(x)});Object.keys(m).sort((a,b)=>b-a).forEach(y=>L.push(m[y].sort((a,b)=>a.transform[4]-b.transform[4]).map(x=>x.str).join(" ")))}return L}
- if(f.type.startsWith("image/")){await cargar("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js");aviso("Leyendo la imagen, puede tardar un momento…");return(await Tesseract.recognize(f,"spa")).data.text.split("\n")}
+ if(n.endsWith(".pdf")||tipo=="application/pdf"){
+  if(typeof pdfjsLib=="undefined")await cargarVarias(["https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js","https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"]);
+  const buf=await f.arrayBuffer();
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  let d;
+  try{d=await pdfjsLib.getDocument({data:buf.slice(0)}).promise}
+  catch(e){pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";d=await pdfjsLib.getDocument({data:buf.slice(0)}).promise}
+  const L=[];
+  for(let i=1;i<=d.numPages;i++){const t=await(await d.getPage(i)).getTextContent(),m={};t.items.forEach(x=>{(m[Math.round(x.transform[5]/3)]??=[]).push(x)});Object.keys(m).sort((a,b)=>b-a).forEach(y=>L.push(m[y].sort((a,b)=>a.transform[4]-b.transform[4]).map(x=>x.str).join(" ")))}
+  if(L.join("").replace(/\s/g,"").length>=15)return L;
+  aviso("El PDF es una imagen escaneada. Leyendo con OCR, puede tardar…");
+  const out=[];
+  for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),vp=p.getViewport({scale:2}),c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;await p.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;out.push(...await ocr(c));aviso(`Leyendo PDF escaneado… página ${i} de ${d.numPages}`)}
+  return out}
+ if(esImg){aviso("Leyendo la imagen, puede tardar un momento…");return await ocr(f)}
  throw new Error("Formato no admitido")}
-function parsear(L){const m={};L.forEach(l=>(l.match(CUILRE)||[]).forEach(x=>{const c=solo(x);m[c]??={cuil:c,nombre:l.replace(CUILRE,"").replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ,.']/g," ").replace(/\s+/g," ").trim()}}));return Object.values(m)}
+async function ocr(src){
+ if(typeof Tesseract=="undefined")await cargarVarias(["https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js","https://unpkg.com/tesseract.js@5.1.0/dist/tesseract.min.js"]);
+ let ultimo;
+ for(const lang of ["spa","eng"]){try{const d=await Tesseract.recognize(src,lang);return d.data.text.split("\n")}catch(e){ultimo=e}}
+ throw ultimo}
+function parsear(L){const m={};L.forEach(l0=>{const l=l0.replace(/\s*([.\-])\s*/g,"$1");(l.match(CUILRE)||[]).forEach(x=>{const c=solo(x);m[c]??={cuil:c,nombre:l.replace(CUILRE,"").replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ,.']/g," ").replace(/\s+/g," ").trim()}})});return Object.values(m)}
 const clave=()=>{const a="abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";return[...crypto.getRandomValues(new Uint8Array(10))].map(n=>a[n%a.length]).join("")};
 const FA="accept='.xlsx,.xls,.csv,.pdf,image/*'";
 let UID=null;
@@ -128,8 +147,11 @@ async function vDecl(){const em=await ok(sb.from("empresas").select("*").order("
    await ok(sb.from("declaraciones").insert({empresa_id:emp.id,periodo:per+"-01",items:v,total_bruto:r2(v.reduce((s,x)=>s+ +x.rem,0)),montos}));
    $("#bo").innerHTML="<p class='ok'>Declaración guardada.</p>";boletas(sel,emp,per,v)}};
  $("#di").onclick=async()=>{const f=$("#df").files[0];if(!f)return aviso("Elegí el archivo de la nómina");
-  try{const c=parsear(await leer(f)).filter(x=>cuilOk(x.cuil)).map(x=>x.cuil),a=c.length?await ok(sb.rpc("identificar_afiliados",{p_cuils:c})):[];
-   it=a.map(x=>({cuil:x.cuil,nombre:x.nombre,rem:""}));it.length?pintar():($("#dl").innerHTML='<div class="card">No se encontraron afiliados en el archivo.</div>')}catch(e){aviso("No se pudo leer el archivo: "+e.message)}}}
+  try{const L=await leer(f),c=parsear(L).filter(x=>cuilOk(x.cuil)).map(x=>x.cuil),a=c.length?await ok(sb.rpc("identificar_afiliados",{p_cuils:c})):[];
+   it=a.map(x=>({cuil:x.cuil,nombre:x.nombre,rem:""}));
+   if(it.length)return pintar();
+   const muestra=L.join(" ").replace(/\s+/g," ").trim().slice(0,400);
+   $("#dl").innerHTML='<div class="card">No se encontraron afiliados en el archivo.'+(muestra?'<p class="mut" style="white-space:normal">Texto leído: '+esc(muestra)+'</p>':'<p class="mut">El archivo no tiene texto legible. Probá con una foto más nítida o un PDF digital.</p>')+'</div>'}catch(e){aviso("No se pudo leer el archivo: "+e.message)}}}
 
 // ---- Comprobantes y recibos ----
 function extraerComp(t,emp,en){
